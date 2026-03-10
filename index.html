@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SG Emergency Map</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+:root {
+  --white: #ffffff;
+  --bg: #f5f5f3;
+  --border: #e8e8e5;
+  --text: #1a1a1a;
+  --text-2: #6b6b6b;
+  --text-3: #a0a0a0;
+  --police: #2563eb;
+  --police-bg: #eff6ff;
+  --fire: #dc2626;
+  --fire-bg: #fef2f2;
+  --crime: #7c3aed;
+  --crime-bg: #f5f3ff;
+  --incident-fire: #ea580c;
+  --incident-fire-bg: #fff7ed;
+  --green: #16a34a;
+  --radius: 10px;
+}
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── TOP BAR ── */
+.topbar {
+  height: 52px;
+  background: var(--white);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  flex-shrink: 0;
+  z-index: 400;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-icon {
+  width: 28px; height: 28px;
+  background: var(--text);
+  border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.app-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+
+.topbar-pills {
+  display: flex;
+  gap: 5px;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pill-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+.pill-police { background: var(--police-bg); color: var(--police); }
+.pill-police .pill-dot { background: var(--police); }
+.pill-fire { background: var(--fire-bg); color: var(--fire); }
+.pill-fire .pill-dot { background: var(--fire); }
+
+.topbar-clock {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* ── DESKTOP LAYOUT ── */
+.layout {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── SIDEBAR (desktop) ── */
+.sidebar {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--white);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 300;
+}
+
+.sidebar-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sidebar-body::-webkit-scrollbar { width: 4px; }
+.sidebar-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.section-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-3);
+  margin-bottom: 8px;
+}
+
+/* ── INCIDENT BUTTONS ── */
+.incident-btns { display: flex; gap: 8px; }
+
+.inc-btn {
+  flex: 1;
+  padding: 11px 8px;
+  border-radius: var(--radius);
+  border: 1.5px solid transparent;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s;
+  touch-action: manipulation;
+}
+
+.inc-btn-crime { background: var(--crime-bg); color: var(--crime); border-color: #ddd6fe; }
+.inc-btn-crime:hover, .inc-btn-crime.active { background: var(--crime); color: white; border-color: var(--crime); }
+.inc-btn-fire { background: var(--incident-fire-bg); color: var(--incident-fire); border-color: #fed7aa; }
+.inc-btn-fire:hover, .inc-btn-fire.active { background: var(--incident-fire); color: white; border-color: var(--incident-fire); }
+
+.mode-hint {
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+  padding: 6px 10px;
+  background: var(--bg);
+  border-radius: 6px;
+  display: none;
+  margin-top: 6px;
+}
+.mode-hint.visible { display: block; }
+
+/* ── DIVIDER ── */
+.divider { height: 1px; background: var(--border); flex-shrink: 0; }
+
+/* ── LOG ── */
+.log-list { display: flex; flex-direction: column; gap: 8px; }
+
+.log-empty {
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 16px 0;
+}
+
+.log-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  background: var(--white);
+  position: relative;
+  animation: fadeUp 0.2s ease;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.log-card.crime { border-left: 3px solid var(--crime); }
+.log-card.fire-inc { border-left: 3px solid var(--incident-fire); }
+
+.log-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.log-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 20px;
+}
+
+.badge-crime { background: var(--crime-bg); color: var(--crime); }
+.badge-fire-inc { background: var(--incident-fire-bg); color: var(--incident-fire); }
+
+.log-del {
+  background: none;
+  border: none;
+  font-size: 20px;
+  color: var(--text-3);
+  cursor: pointer;
+  line-height: 1;
+  padding: 2px 4px;
+  touch-action: manipulation;
+}
+.log-del:hover { color: var(--fire); }
+
+.log-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.log-station-name {
+  color: var(--text);
+  font-weight: 500;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 8px;
+}
+
+.log-dist {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--green);
+  white-space: nowrap;
+}
+
+.log-icon { margin-right: 4px; }
+
+/* ── CLEAR BUTTON ── */
+.clear-btn {
+  width: 100%;
+  padding: 10px;
+  background: none;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: all 0.15s;
+  touch-action: manipulation;
+}
+.clear-btn:hover { border-color: var(--fire); color: var(--fire); }
+
+/* ── MAP ── */
+#map { flex: 1; z-index: 1; }
+
+/* ── MOBILE FAB (panel toggle) ── */
+.fab {
+  display: none;
+  position: fixed;
+  bottom: 20px;
+  right: 16px;
+  z-index: 500;
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  background: var(--text);
+  color: white;
+  border: none;
+  font-size: 22px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
+/* ── MOBILE BOTTOM SHEET ── */
+.bottom-sheet {
+  display: none;
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 450;
+  background: var(--white);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -4px 24px rgba(0,0,0,0.12);
+  max-height: 75vh;
+  max-height: 75dvh;
+  flex-direction: column;
+  transform: translateY(100%);
+  transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+}
+
+.bottom-sheet.open { transform: translateY(0); }
+
+.sheet-handle-bar {
+  padding: 12px 0 8px;
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.sheet-handle {
+  width: 36px; height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+}
+
+.sheet-body {
+  overflow-y: auto;
+  padding: 0 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.sheet-body::-webkit-scrollbar { display: none; }
+
+/* ── OVERLAY ── */
+.overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.3);
+  z-index: 440;
+}
+
+/* ── MOBILE MODE TOAST (shown on map) ── */
+.map-toast {
+  display: none;
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  background: var(--text);
+  color: white;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-radius: 20px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+  pointer-events: none;
+}
+.map-toast.visible { display: block; }
+
+/* ── LEAFLET POPUP ── */
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius) !important;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.12) !important;
+  border: 1px solid var(--border) !important;
+  font-family: 'DM Sans', sans-serif !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.leaflet-popup-content { margin: 0 !important; width: auto !important; }
+.leaflet-popup-tip-container { margin-top: -1px; }
+.leaflet-popup-close-button {
+  top: 10px !important; right: 10px !important;
+  font-size: 20px !important;
+  color: var(--text-3) !important;
+  z-index: 10;
+  width: 30px !important; height: 30px !important;
+  line-height: 30px !important;
+}
+
+.popup { width: 260px; font-family: 'DM Sans', sans-serif; }
+
+.popup-head { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
+
+.popup-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+.tag-police { background: var(--police-bg); color: var(--police); }
+.tag-fire { background: var(--fire-bg); color: var(--fire); }
+.tag-crime { background: var(--crime-bg); color: var(--crime); }
+.tag-fire-inc { background: var(--incident-fire-bg); color: var(--incident-fire); }
+
+.popup-name { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.3; }
+
+.popup-body { padding: 12px 16px; }
+
+.popup-field { display: flex; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+.popup-field-icon { font-size: 13px; flex-shrink: 0; }
+.popup-field-val { color: var(--text-2); line-height: 1.4; }
+.popup-field-val strong { color: var(--text); display: block; margin-bottom: 1px; font-size: 14px; }
+
+.popup-emergency {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #fef2f2;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fire);
+}
+
+.popup-nearest { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+
+.popup-nearest-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-3);
+  margin-bottom: 7px;
+}
+
+.popup-nearest-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.popup-nearest-info { flex: 1; }
+.popup-nearest-stn { font-weight: 500; color: var(--text); }
+.popup-nearest-phone { color: var(--text-3); font-size: 11px; }
+
+.popup-nearest-dist {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dist-police { color: var(--police); }
+.dist-fire-r { color: var(--fire); }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 640px) {
+  .topbar { padding: 0 12px; height: 50px; }
+  .app-title { font-size: 13px; }
+  .topbar-pills { display: none; }
+  .topbar-clock { font-size: 11px; }
+
+  .sidebar { display: none; }
+
+  .fab { display: flex; }
+
+  .bottom-sheet { display: flex; }
+
+  #map { position: fixed; inset: 50px 0 0 0; height: auto; }
+  .layout { position: relative; flex: 1; }
+
+  .popup { width: 220px; }
+  .popup-name { font-size: 13px; }
+  .popup-body { padding: 10px 12px; }
+  .popup-head { padding: 12px 12px 10px; }
+
+  .inc-btn { padding: 13px 8px; font-size: 14px; }
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="app-icon">&#128737;</div>
+    <span class="app-title">SG Emergency Map</span>
+  </div>
+  <div class="topbar-pills">
+    <div class="pill pill-police"><div class="pill-dot"></div>28 Police Stations</div>
+    <div class="pill pill-fire"><div class="pill-dot"></div>20 Fire Stations</div>
+  </div>
+  <div class="topbar-clock" id="clock">--:--</div>
+</div>
+
+<div class="map-toast" id="mapToast">Tap anywhere on the map to place</div>
+
+<div class="layout">
+  <div class="sidebar">
+    <div class="sidebar-body">
+      <div>
+        <div class="section-label">Report Incident</div>
+        <div class="incident-btns">
+          <button class="inc-btn inc-btn-crime" id="btnCrime" onclick="setMode('crime')">&#128680; Crime</button>
+          <button class="inc-btn inc-btn-fire" id="btnFire" onclick="setMode('fire-inc')">&#128293; Fire</button>
+        </div>
+        <div class="mode-hint" id="modeHint">Click anywhere on the map to place</div>
+      </div>
+      <div class="divider"></div>
+      <div>
+        <div class="section-label">Active Incidents</div>
+        <div class="log-list" id="logList">
+          <div class="log-empty" id="logEmpty">No incidents reported</div>
+        </div>
+      </div>
+      <button class="clear-btn" onclick="clearAll()">Clear All Incidents</button>
+    </div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeSheet()"></div>
+<button class="fab" id="fab" onclick="toggleSheet()">&#9776;</button>
+
+<div class="bottom-sheet" id="bottomSheet">
+  <div class="sheet-handle-bar" onclick="closeSheet()"><div class="sheet-handle"></div></div>
+  <div class="sheet-body">
+    <div>
+      <div class="section-label">Report Incident</div>
+      <div class="incident-btns">
+        <button class="inc-btn inc-btn-crime" id="btnCrimeM" onclick="setMode('crime'); closeSheet();">&#128680; Crime</button>
+        <button class="inc-btn inc-btn-fire" id="btnFireM" onclick="setMode('fire-inc'); closeSheet();">&#128293; Fire</button>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div>
+      <div class="section-label">Active Incidents</div>
+      <div class="log-list" id="logListM">
+        <div class="log-empty" id="logEmptyM">No incidents reported</div>
+      </div>
+    </div>
+    <button class="clear-btn" onclick="clearAll(); closeSheet();">Clear All Incidents</button>
+  </div>
+</div>
+
+<script>
+const POLICE = [
+  { name:"Ang Mo Kio Division HQ", short:"Ang Mo Kio", lat:1.3721, lng:103.8474, address:"1 Ang Mo Kio Ave 10, S(569738)", phone:"6451 9999" },
+  { name:"Bedok Division HQ", short:"Bedok", lat:1.3236, lng:103.9273, address:"1 Bedok North Road, S(469559)", phone:"6449 9999" },
+  { name:"Bishan Police Post", short:"Bishan", lat:1.3514, lng:103.8481, address:"Bishan Street 11, S(579756)", phone:"6353 9999" },
+  { name:"Bukit Batok NPP", short:"Bukit Batok", lat:1.3485, lng:103.7496, address:"Bukit Batok West Ave 2, S(659157)", phone:"6560 9999" },
+  { name:"Bukit Merah Police Post", short:"Bukit Merah", lat:1.2829, lng:103.8188, address:"Bukit Merah View, S(159871)", phone:"6274 9999" },
+  { name:"Bukit Panjang NPP", short:"Bukit Panjang", lat:1.3776, lng:103.7719, address:"Bukit Panjang Ring Rd, S(670204)", phone:"6769 9999" },
+  { name:"Bukit Timah NPP", short:"Bukit Timah", lat:1.3247, lng:103.7927, address:"Jalan Jurong Kechil, S(598584)", phone:"6466 9999" },
+  { name:"Central Division HQ", short:"Central", lat:1.2966, lng:103.8520, address:"391 New Bridge Road, S(088762)", phone:"6438 9999" },
+  { name:"Changi Airport NPP", short:"Changi Airport", lat:1.3644, lng:103.9915, address:"60 Airport Blvd, S(819643)", phone:"6542 9999" },
+  { name:"Choa Chu Kang Division HQ", short:"Choa Chu Kang", lat:1.3852, lng:103.7443, address:"1 Choa Chu Kang St 54, S(689258)", phone:"6765 9999" },
+  { name:"Clementi Division HQ", short:"Clementi", lat:1.3147, lng:103.7649, address:"900 West Coast Road, S(127710)", phone:"6734 9999" },
+  { name:"Geylang Division HQ", short:"Geylang", lat:1.3143, lng:103.8736, address:"200 Sims Avenue, S(387505)", phone:"6744 9999" },
+  { name:"Jurong Division HQ", short:"Jurong", lat:1.3329, lng:103.7065, address:"1 Jurong West Central 2, S(648886)", phone:"6262 9999" },
+  { name:"Kampong Java NPP", short:"Kampong Java", lat:1.3123, lng:103.8483, address:"2 Kampong Java Road, S(239362)", phone:"6299 9999" },
+  { name:"Katong NPP", short:"Katong", lat:1.3056, lng:103.9031, address:"150 East Coast Road, S(428834)", phone:"6348 9999" },
+  { name:"Kembangan NPP", short:"Kembangan", lat:1.3202, lng:103.9132, address:"18 Jalan Masjid, S(418935)", phone:"6744 9999" },
+  { name:"Marine Parade NPP", short:"Marine Parade", lat:1.3020, lng:103.9063, address:"278 Marine Parade Road, S(449282)", phone:"6342 9999" },
+  { name:"Nee Soon Division HQ", short:"Nee Soon", lat:1.4300, lng:103.8318, address:"1000 Upper Thomson Road, S(787570)", phone:"6758 9999" },
+  { name:"Orchard NPP", short:"Orchard", lat:1.3048, lng:103.8318, address:"291 Orchard Road, S(238867)", phone:"6732 9999" },
+  { name:"Pasir Ris NPP", short:"Pasir Ris", lat:1.3731, lng:103.9491, address:"1 Pasir Ris Drive 4, S(519457)", phone:"6585 9999" },
+  { name:"Queenstown NPP", short:"Queenstown", lat:1.2948, lng:103.8058, address:"420 Commonwealth Ave, S(149596)", phone:"6476 9999" },
+  { name:"Sembawang NPP", short:"Sembawang", lat:1.4490, lng:103.8200, address:"30 Sembawang Drive, S(757713)", phone:"6753 9999" },
+  { name:"Serangoon NPP", short:"Serangoon", lat:1.3521, lng:103.8733, address:"10 Serangoon North Ave 5, S(554859)", phone:"6483 9999" },
+  { name:"Tampines Division HQ", short:"Tampines", lat:1.3562, lng:103.9446, address:"1 Tampines Ind. Ave 3, S(528801)", phone:"6789 9999" },
+  { name:"Tanglin Division HQ", short:"Tanglin", lat:1.3018, lng:103.8182, address:"10 Napier Road, S(258489)", phone:"6733 9999" },
+  { name:"Toa Payoh Division HQ", short:"Toa Payoh", lat:1.3367, lng:103.8503, address:"900 Toa Payoh North, S(318994)", phone:"6259 9999" },
+  { name:"Woodlands Division HQ", short:"Woodlands", lat:1.4369, lng:103.7860, address:"2 Woodlands Ave 7, S(738344)", phone:"6367 9999" },
+  { name:"Yishun NPP", short:"Yishun", lat:1.4285, lng:103.8353, address:"Block 101 Yishun Ave 5, S(760101)", phone:"6758 9999" },
+];
+
+const FIRE = [
+  { name:"Central Fire Station", short:"Central", lat:1.2904, lng:103.8501, address:"62 Hill Street, S(179367)", phone:"995" },
+  { name:"Ang Mo Kio Fire Station", short:"Ang Mo Kio", lat:1.3682, lng:103.8467, address:"700 Ang Mo Kio Ave 6, S(560700)", phone:"995" },
+  { name:"Bedok Fire Station", short:"Bedok", lat:1.3274, lng:103.9302, address:"10 Bedok North Ave 2, S(469231)", phone:"995" },
+  { name:"Bishan Fire Station", short:"Bishan", lat:1.3510, lng:103.8510, address:"6 Bishan Street 14, S(579786)", phone:"995" },
+  { name:"Bukit Batok Fire Station", short:"Bukit Batok", lat:1.3586, lng:103.7623, address:"Bukit Batok West, S(659164)", phone:"995" },
+  { name:"Bukit Panjang Fire Station", short:"Bukit Panjang", lat:1.3857, lng:103.7694, address:"25 Bukit Panjang Ring Rd, S(679917)", phone:"995" },
+  { name:"Buona Vista Fire Station", short:"Buona Vista", lat:1.3072, lng:103.7915, address:"Buona Vista Road, S(275747)", phone:"995" },
+  { name:"Changi Fire Station", short:"Changi", lat:1.3571, lng:103.9895, address:"Netheravon Road, S(508508)", phone:"995" },
+  { name:"Clementi Fire Station", short:"Clementi", lat:1.3158, lng:103.7651, address:"8 Clementi Road, S(129726)", phone:"995" },
+  { name:"Geylang Fire Station", short:"Geylang", lat:1.3136, lng:103.8831, address:"100 Lor 23 Geylang, S(388400)", phone:"995" },
+  { name:"Jurong Fire Station", short:"Jurong", lat:1.3254, lng:103.7116, address:"3 Toh Guan Rd East, S(608836)", phone:"995" },
+  { name:"Kallang Fire Station", short:"Kallang", lat:1.3101, lng:103.8650, address:"460 Geylang Road, S(389408)", phone:"995" },
+  { name:"Lim Chu Kang Fire Station", short:"Lim Chu Kang", lat:1.4195, lng:103.7126, address:"Lim Chu Kang Lane 2, S(718893)", phone:"995" },
+  { name:"Pasir Ris Fire Station", short:"Pasir Ris", lat:1.3736, lng:103.9527, address:"1 Pasir Ris Ave, S(518459)", phone:"995" },
+  { name:"Sengkang Fire Station", short:"Sengkang", lat:1.3915, lng:103.8943, address:"60 Sengkang Square, S(544610)", phone:"995" },
+  { name:"Sembawang Fire Station", short:"Sembawang", lat:1.4502, lng:103.8192, address:"21 Admiralty Road, S(739977)", phone:"995" },
+  { name:"Toa Payoh Fire Station", short:"Toa Payoh", lat:1.3381, lng:103.8475, address:"300 Toa Payoh Lorong 2, S(319641)", phone:"995" },
+  { name:"Woodlands Fire Station", short:"Woodlands", lat:1.4430, lng:103.7920, address:"9 Woodlands Circle, S(738909)", phone:"995" },
+  { name:"Yishun Fire Station", short:"Yishun", lat:1.4242, lng:103.8401, address:"10 Yishun Central, S(768794)", phone:"995" },
+  { name:"Paya Lebar Fire Station", short:"Paya Lebar", lat:1.3604, lng:103.9101, address:"Paya Lebar Air Base, S(509927)", phone:"995" },
+];
+
+// MAP
+const map = L.map('map', { center: [1.3521, 103.8198], zoom: 12 });
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+
+// ICONS
+function makeIcon(bg, border, emoji, size) {
+  size = size || 32;
+  return L.divIcon({
+    className: '',
+    html: '<div style="width:'+size+'px;height:'+size+'px;background:'+bg+';border:2px solid '+border+';border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:'+Math.round(size*0.45)+'px;box-shadow:0 2px 8px rgba(0,0,0,0.15);">'+emoji+'</div>',
+    iconSize: [size,size], iconAnchor: [size/2,size/2], popupAnchor: [0,-size/2-4]
+  });
+}
+
+function makeIncidentIcon(bg, border, emoji) {
+  var style = '@keyframes rpl{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.2);opacity:0}}';
+  return L.divIcon({
+    className: '',
+    html: '<style>'+style+'</style><div style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;"><div style="position:absolute;inset:0;border-radius:50%;border:2px solid '+border+';animation:rpl 1.6s ease-out infinite;"></div><div style="width:26px;height:26px;border-radius:50%;background:'+bg+';border:2px solid '+border+';display:flex;align-items:center;justify-content:center;font-size:13px;position:relative;box-shadow:0 2px 8px rgba(0,0,0,0.2);">'+emoji+'</div></div>',
+    iconSize: [38,38], iconAnchor: [19,19], popupAnchor: [0,-22]
+  });
+}
+
+var policeIcon  = makeIcon('#eff6ff','#2563eb','🚔');
+var fireIcon    = makeIcon('#fef2f2','#dc2626','🚒');
+var crimeIcon   = makeIncidentIcon('#f5f3ff','#7c3aed','⚠️');
+var fireIncIcon = makeIncidentIcon('#fff7ed','#ea580c','🔥');
+
+// HELPERS
+function dist(lat1,lon1,lat2,lon2){
+  var R=6371,d2r=Math.PI/180;
+  var a=Math.pow(Math.sin((lat2-lat1)*d2r/2),2)+Math.cos(lat1*d2r)*Math.cos(lat2*d2r)*Math.pow(Math.sin((lon2-lon1)*d2r/2),2);
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function nearest(lat,lng,list,n){
+  n=n||3;
+  return list.slice().map(function(s){return Object.assign({},s,{d:dist(lat,lng,s.lat,s.lng)});}).sort(function(a,b){return a.d-b.d;}).slice(0,n);
+}
+function eta(km){ return Math.round(km/40*60); }
+
+// STATION POPUP
+function stationPopup(s, type) {
+  var tag = type==='police' ? '<span class="popup-tag tag-police">Police</span>' : '<span class="popup-tag tag-fire">SCDF Fire</span>';
+  var emg = type==='police' ? '999' : '995';
+  return '<div class="popup"><div class="popup-head">'+tag+'<div class="popup-name">'+s.name+'</div></div><div class="popup-body"><div class="popup-field"><span class="popup-field-icon">📍</span><div class="popup-field-val">'+s.address+'</div></div><div class="popup-field"><span class="popup-field-icon">📞</span><div class="popup-field-val"><strong>'+s.phone+'</strong>Hotline</div></div><div class="popup-emergency">🚨 Emergency: '+emg+'</div></div></div>';
+}
+
+// INCIDENT POPUP
+function incidentPopup(lat, lng, type) {
+  var np = nearest(lat,lng,POLICE,3);
+  var nf = nearest(lat,lng,FIRE,3);
+  var tag = type==='crime' ? '<span class="popup-tag tag-crime">Crime Incident</span>' : '<span class="popup-tag tag-fire-inc">Fire Incident</span>';
+
+  var pRows = np.map(function(s,i){
+    return '<div class="popup-nearest-row"><div class="popup-nearest-info"><div class="popup-nearest-stn">'+(i===0?'★ ':'')+s.short+'</div><div class="popup-nearest-phone">'+s.phone+'</div></div><div class="popup-nearest-dist dist-police">'+s.d.toFixed(1)+'km · '+eta(s.d)+'min</div></div>';
+  }).join('');
+
+  var fRows = nf.map(function(s,i){
+    return '<div class="popup-nearest-row"><div class="popup-nearest-info"><div class="popup-nearest-stn">'+(i===0?'★ ':'')+s.short+'</div><div class="popup-nearest-phone">'+s.phone+'</div></div><div class="popup-nearest-dist dist-fire-r">'+s.d.toFixed(1)+'km · '+eta(s.d)+'min</div></div>';
+  }).join('');
+
+  return '<div class="popup"><div class="popup-head">'+tag+'<div class="popup-name">'+lat.toFixed(4)+'°N, '+lng.toFixed(4)+'°E</div></div><div class="popup-body"><div class="popup-nearest"><div class="popup-nearest-label">🚔 Nearest Police</div>'+pRows+'</div><div class="popup-nearest"><div class="popup-nearest-label">🚒 Nearest Fire Stations</div>'+fRows+'</div><div class="popup-emergency">Police 999 · SCDF 995</div></div></div>';
+}
+
+// PLACE STATION MARKERS
+POLICE.forEach(function(s){ L.marker([s.lat,s.lng],{icon:policeIcon}).bindPopup(stationPopup(s,'police'),{maxWidth:290}).addTo(map); });
+FIRE.forEach(function(s){ L.marker([s.lat,s.lng],{icon:fireIcon}).bindPopup(stationPopup(s,'fire'),{maxWidth:290}).addTo(map); });
+
+// INCIDENT STATE
+var mode = null;
+var incidents = [];
+
+function resetModeUI() {
+  ['btnCrime','btnFire','btnCrimeM','btnFireM'].forEach(function(id){
+    var el = document.getElementById(id); if(el) el.classList.remove('active');
+  });
+  document.getElementById('modeHint').classList.remove('visible');
+  document.getElementById('mapToast').classList.remove('visible');
+  document.getElementById('map').style.cursor = '';
+}
+
+function setMode(type) {
+  mode = (mode===type) ? null : type;
+  resetModeUI();
+  if (mode) {
+    if (mode==='crime') {
+      document.getElementById('btnCrime').classList.add('active');
+      var m=document.getElementById('btnCrimeM'); if(m) m.classList.add('active');
+    }
+    if (mode==='fire-inc') {
+      document.getElementById('btnFire').classList.add('active');
+      var m2=document.getElementById('btnFireM'); if(m2) m2.classList.add('active');
+    }
+    document.getElementById('modeHint').classList.add('visible');
+    document.getElementById('mapToast').classList.add('visible');
+    document.getElementById('map').style.cursor = 'crosshair';
+  }
+}
+
+function toggleSheet() {
+  var sheet = document.getElementById('bottomSheet');
+  var overlay = document.getElementById('overlay');
+  if (sheet.classList.contains('open')) { closeSheet(); }
+  else { sheet.classList.add('open'); overlay.style.display='block'; }
+}
+
+function closeSheet() {
+  document.getElementById('bottomSheet').classList.remove('open');
+  document.getElementById('overlay').style.display='none';
+}
+
+map.on('click', function(e) {
+  if (!mode) return;
+  var lat = e.latlng.lat, lng = e.latlng.lng;
+  var type = mode;
+  var icon = type==='crime' ? crimeIcon : fireIncIcon;
+
+  var marker = L.marker([lat,lng],{icon:icon})
+    .bindPopup(incidentPopup(lat,lng,type),{maxWidth:300,minWidth:265})
+    .addTo(map);
+  marker.openPopup();
+
+  var np1 = nearest(lat,lng,POLICE,1)[0];
+  var nf1 = nearest(lat,lng,FIRE,1)[0];
+  var pLine = L.polyline([[lat,lng],[np1.lat,np1.lng]],{color:'#2563eb',weight:2,dashArray:'5 5',opacity:0.55}).addTo(map);
+  var fLine = L.polyline([[lat,lng],[nf1.lat,nf1.lng]],{color:'#dc2626',weight:2,dashArray:'5 5',opacity:0.55}).addTo(map);
+
+  var id = Date.now();
+  incidents.push({id:id, type:type, lat:lat, lng:lng, marker:marker, lines:[pLine,fLine], np:np1, nf:nf1});
+
+  mode = null;
+  resetModeUI();
+  renderLog();
+});
+
+function makeCard(inc) {
+  var badge = inc.type==='crime'
+    ? '<span class="log-badge badge-crime">&#128680; Crime</span>'
+    : '<span class="log-badge badge-fire-inc">&#128293; Fire</span>';
+  var card = document.createElement('div');
+  card.className = 'log-card ' + inc.type;
+  card.innerHTML = '<div class="log-card-header">'+badge+'<button class="log-del" onclick="deleteIncident('+inc.id+')">&times;</button></div>'
+    +'<div class="log-row"><span class="log-icon">&#128660;</span><span class="log-station-name">'+inc.np.short+'</span><span class="log-dist">'+inc.np.d.toFixed(1)+'km &middot; '+eta(inc.np.d)+'min</span></div>'
+    +'<div class="log-row"><span class="log-icon">&#128658;</span><span class="log-station-name">'+inc.nf.short+'</span><span class="log-dist">'+inc.nf.d.toFixed(1)+'km &middot; '+eta(inc.nf.d)+'min</span></div>';
+  return card;
+}
+
+function renderLog() {
+  var lists = ['logList','logListM'];
+  var empties = ['logEmpty','logEmptyM'];
+  for (var x=0; x<lists.length; x++) {
+    var list = document.getElementById(lists[x]);
+    var empty = document.getElementById(empties[x]);
+    if (!list) continue;
+    list.querySelectorAll('.log-card').forEach(function(c){ c.remove(); });
+    if (incidents.length===0) { empty.style.display=''; }
+    else {
+      empty.style.display='none';
+      for (var j=incidents.length-1; j>=0; j--) list.appendChild(makeCard(incidents[j]));
+    }
+  }
+}
+
+function deleteIncident(id) {
+  for (var i=0; i<incidents.length; i++) {
+    if (incidents[i].id===id) {
+      map.removeLayer(incidents[i].marker);
+      incidents[i].lines.forEach(function(l){ map.removeLayer(l); });
+      incidents.splice(i,1);
+      break;
+    }
+  }
+  renderLog();
+}
+
+function clearAll() {
+  incidents.forEach(function(inc){
+    map.removeLayer(inc.marker);
+    inc.lines.forEach(function(l){ map.removeLayer(l); });
+  });
+  incidents = [];
+  mode = null;
+  resetModeUI();
+  renderLog();
+}
+
+// CLOCK
+function tick(){
+  var now = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Singapore'}));
+  var h=String(now.getHours()).padStart(2,'0'), m=String(now.getMinutes()).padStart(2,'0');
+  document.getElementById('clock').textContent = h+':'+m+' SGT';
+}
+setInterval(tick,30000); tick();
+</script>
+</body>
+</html>
